@@ -1,0 +1,223 @@
+import importlib
+from types import ModuleType
+
+import pytest
+from dirty_equals import IsOneOf
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, inspect
+from sqlalchemy.engine.reflection import Inspector
+
+
+@pytest.fixture(
+    name="module",
+    params=[
+        pytest.param("tutorial001"),
+    ],
+)
+def get_module(request: pytest.FixtureRequest, database_engine: Engine) -> ModuleType:
+    mod = importlib.import_module(
+        f"docs_src.tutorial.fastapi.multiple_models.{request.param}"
+    )
+    mod.engine = database_engine
+    return mod
+
+
+def test_tutorial(module: ModuleType):
+    with TestClient(module.app) as client:
+        hero1_data = {"name": "Deadpond", "secret_name": "Dive Wilson"}
+        hero2_data = {
+            "name": "Spider-Boy",
+            "secret_name": "Pedro Parqueador",
+            "id": 9000,
+        }
+        response = client.post("/heroes/", json=hero1_data)
+        data = response.json()
+
+        assert response.status_code == 200, response.text
+        assert data["name"] == hero1_data["name"]
+        assert data["secret_name"] == hero1_data["secret_name"]
+        assert data["id"] is not None
+        assert data["age"] is None
+
+        response = client.post("/heroes/", json=hero2_data)
+        data = response.json()
+
+        assert response.status_code == 200, response.text
+        assert data["name"] == hero2_data["name"]
+        assert data["secret_name"] == hero2_data["secret_name"]
+        assert data["id"] != hero2_data["id"], (
+            "Now it's not possible to predefine the ID from the request, "
+            "it's now set by the database"
+        )
+        assert data["age"] is None
+
+        response = client.get("/heroes/")
+        data = response.json()
+
+        assert response.status_code == 200, response.text
+        assert len(data) == 2
+        assert data[0]["name"] == hero1_data["name"]
+        assert data[0]["secret_name"] == hero1_data["secret_name"]
+        assert data[1]["name"] == hero2_data["name"]
+        assert data[1]["secret_name"] == hero2_data["secret_name"]
+        assert data[1]["id"] != hero2_data["id"]
+
+        response = client.get("/openapi.json")
+
+        assert response.status_code == 200, response.text
+
+        assert response.json() == {
+            "openapi": "3.1.0",
+            "info": {"title": "FastAPI", "version": "0.1.0"},
+            "paths": {
+                "/heroes/": {
+                    "get": {
+                        "summary": "Read Heroes",
+                        "operationId": "read_heroes_heroes__get",
+                        "responses": {
+                            "200": {
+                                "description": "Successful Response",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "title": "Response Read Heroes Heroes  Get",
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/HeroPublic"
+                                            },
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    },
+                    "post": {
+                        "summary": "Create Hero",
+                        "operationId": "create_hero_heroes__post",
+                        "requestBody": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "$ref": "#/components/schemas/HeroCreate"
+                                    }
+                                }
+                            },
+                            "required": True,
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "Successful Response",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "$ref": "#/components/schemas/HeroPublic"
+                                        }
+                                    }
+                                },
+                            },
+                            "422": {
+                                "description": "Validation Error",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "$ref": "#/components/schemas/HTTPValidationError"
+                                        }
+                                    }
+                                },
+                            },
+                        },
+                    },
+                }
+            },
+            "components": {
+                "schemas": {
+                    "HTTPValidationError": {
+                        "title": "HTTPValidationError",
+                        "type": "object",
+                        "properties": {
+                            "detail": {
+                                "title": "Detail",
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                },
+                            }
+                        },
+                    },
+                    "HeroCreate": {
+                        "title": "HeroCreate",
+                        "required": ["name", "secret_name"],
+                        "type": "object",
+                        "properties": {
+                            "name": {"title": "Name", "type": "string"},
+                            "secret_name": {"title": "Secret Name", "type": "string"},
+                            "age": {
+                                "title": "Age",
+                                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                            },
+                        },
+                    },
+                    "HeroPublic": {
+                        "title": "HeroPublic",
+                        "required": ["id", "name", "secret_name"],
+                        "type": "object",
+                        "properties": {
+                            "id": {"title": "Id", "type": "integer"},
+                            "name": {"title": "Name", "type": "string"},
+                            "secret_name": {"title": "Secret Name", "type": "string"},
+                            "age": {
+                                "title": "Age",
+                                "anyOf": [{"type": "integer"}, {"type": "null"}],
+                            },
+                        },
+                    },
+                    "ValidationError": {
+                        "title": "ValidationError",
+                        "required": ["loc", "msg", "type"],
+                        "type": "object",
+                        "properties": IsOneOf(
+                            {
+                                "loc": {
+                                    "title": "Location",
+                                    "type": "array",
+                                    "items": {
+                                        "anyOf": [
+                                            {"type": "string"},
+                                            {"type": "integer"},
+                                        ]
+                                    },
+                                },
+                                "msg": {"title": "Message", "type": "string"},
+                                "type": {"title": "Error Type", "type": "string"},
+                            },
+                            {
+                                "loc": {
+                                    "title": "Location",
+                                    "type": "array",
+                                    "items": {
+                                        "anyOf": [
+                                            {"type": "string"},
+                                            {"type": "integer"},
+                                        ]
+                                    },
+                                },
+                                "msg": {"title": "Message", "type": "string"},
+                                "type": {"title": "Error Type", "type": "string"},
+                                "ctx": {"title": "Context", "type": "object"},
+                                "input": {"title": "Input"},
+                            },
+                        ),
+                    },
+                }
+            },
+        }
+
+    # Test inherited indexes
+    insp: Inspector = inspect(module.engine)
+    indexes = insp.get_indexes(str(module.Hero.__tablename__))
+    assert {
+        index["name"]: (index["column_names"], index["unique"]) for index in indexes
+    } == {
+        "ix_hero_name": (["name"], False),
+        "ix_hero_age": (["age"], False),
+    }

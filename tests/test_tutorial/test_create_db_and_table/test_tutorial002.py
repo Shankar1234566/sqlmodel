@@ -1,0 +1,26 @@
+import importlib
+from types import ModuleType
+
+import pytest
+from sqlalchemy import Engine, inspect
+from sqlalchemy.engine.reflection import Inspector
+
+
+@pytest.fixture(
+    name="module",
+    params=[
+        pytest.param("tutorial002"),
+    ],
+)
+def get_module(request: pytest.FixtureRequest, database_engine: Engine) -> ModuleType:
+    module = importlib.import_module(
+        f"docs_src.tutorial.create_db_and_table.{request.param}"
+    )
+    module.engine = database_engine
+    return module
+
+
+def test_create_db_and_table(module: ModuleType):
+    module.create_db_and_tables()
+    insp: Inspector = inspect(module.engine)
+    assert insp.has_table(str(module.Hero.__tablename__))

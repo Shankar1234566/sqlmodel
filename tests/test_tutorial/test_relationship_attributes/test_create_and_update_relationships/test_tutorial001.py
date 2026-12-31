@@ -1,0 +1,104 @@
+import importlib
+from types import ModuleType
+
+import pytest
+from sqlalchemy import Engine
+
+from ....conftest import PrintMock
+
+
+@pytest.fixture(
+    name="mod",
+    params=[
+        pytest.param("tutorial001"),
+    ],
+)
+def get_module(request: pytest.FixtureRequest, database_engine: Engine) -> ModuleType:
+    mod = importlib.import_module(
+        f"docs_src.tutorial.relationship_attributes.create_and_update_relationships.{request.param}"
+    )
+    mod.engine = database_engine
+    return mod
+
+
+expected_calls = [
+    [
+        "Created hero:",
+        {
+            "age": None,
+            "id": 1,
+            "secret_name": "Dive Wilson",
+            "team_id": 1,
+            "name": "Deadpond",
+        },
+    ],
+    [
+        "Created hero:",
+        {
+            "age": 48,
+            "id": 2,
+            "secret_name": "Tommy Sharp",
+            "team_id": 2,
+            "name": "Rusty-Man",
+        },
+    ],
+    [
+        "Created hero:",
+        {
+            "age": None,
+            "id": 3,
+            "secret_name": "Pedro Parqueador",
+            "team_id": None,
+            "name": "Spider-Boy",
+        },
+    ],
+    [
+        "Updated hero:",
+        {
+            "age": None,
+            "id": 3,
+            "secret_name": "Pedro Parqueador",
+            "team_id": 2,
+            "name": "Spider-Boy",
+        },
+    ],
+    [
+        "Team Wakaland:",
+        {"id": 3, "headquarters": "Wakaland Capital City", "name": "Wakaland"},
+    ],
+    [
+        "Preventers new hero:",
+        {
+            "age": 32,
+            "id": 6,
+            "secret_name": "Natalia Roman-on",
+            "team_id": 2,
+            "name": "Tarantula",
+        },
+    ],
+    [
+        "Preventers new hero:",
+        {
+            "age": 36,
+            "id": 7,
+            "secret_name": "Steve Weird",
+            "team_id": 2,
+            "name": "Dr. Weird",
+        },
+    ],
+    [
+        "Preventers new hero:",
+        {
+            "age": 93,
+            "id": 8,
+            "secret_name": "Esteban Rogelios",
+            "team_id": 2,
+            "name": "Captain North America",
+        },
+    ],
+]
+
+
+def test_tutorial(print_mock: PrintMock, mod: ModuleType):
+    mod.main()
+    assert print_mock.calls == expected_calls

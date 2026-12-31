@@ -1,0 +1,76 @@
+import importlib
+from types import ModuleType
+
+import pytest
+from dirty_equals import IsUUID
+from sqlalchemy import Engine
+
+from ...conftest import PrintMock
+
+
+@pytest.fixture(
+    name="mod",
+    params=[
+        pytest.param("tutorial001"),
+    ],
+)
+def get_module(request: pytest.FixtureRequest, database_engine: Engine) -> ModuleType:
+    mod = importlib.import_module(f"docs_src.advanced.uuid.{request.param}")
+    mod.engine = database_engine
+    return mod
+
+
+def test_tutorial(print_mock: PrintMock, mod: ModuleType) -> None:
+    mod.main()
+    first_uuid = print_mock.calls[1][0]["id"]
+    assert first_uuid == IsUUID(4)
+
+    second_uuid = print_mock.calls[7][0]["id"]
+    assert second_uuid == IsUUID(4)
+
+    assert first_uuid != second_uuid
+
+    assert print_mock.calls == [
+        ["The hero before saving in the DB"],
+        [
+            {
+                "name": "Deadpond",
+                "secret_name": "Dive Wilson",
+                "id": first_uuid,
+                "age": None,
+            }
+        ],
+        ["The hero ID was already set"],
+        [first_uuid],
+        ["After saving in the DB"],
+        [
+            {
+                "name": "Deadpond",
+                "secret_name": "Dive Wilson",
+                "age": None,
+                "id": first_uuid,
+            }
+        ],
+        ["Created hero:"],
+        [
+            {
+                "name": "Spider-Boy",
+                "secret_name": "Pedro Parqueador",
+                "age": None,
+                "id": second_uuid,
+            }
+        ],
+        ["Created hero ID:"],
+        [second_uuid],
+        ["Selected hero:"],
+        [
+            {
+                "name": "Spider-Boy",
+                "secret_name": "Pedro Parqueador",
+                "age": None,
+                "id": second_uuid,
+            }
+        ],
+        ["Selected hero ID:"],
+        [second_uuid],
+    ]
